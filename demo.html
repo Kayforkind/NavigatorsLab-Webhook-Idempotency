@@ -13,7 +13,7 @@
   <header class="masthead">
     <div class="masthead-inner">
       <div class="masthead-brand">
-        <a class="seal-link" href="https://navigatorslab.com/Webhook-Idempotency" aria-label="Back to NavigatorsLab tools catalog">
+        <a class="seal-link" href="https://navigatorslab.com/Webhook-Idempotency" aria-label="Back to 500 standalone tools catalog">
           <svg class="vault-seal" viewBox="0 0 48 48" width="44" height="44" role="img" aria-label="Cryptographic clearinghouse seal">
             <polygon points="24,2 39,8.5 46,24 39,39.5 24,46 9,39.5 2,24 9,8.5" fill="#0d1c17" stroke="#d4a84b" stroke-width="1.5"/>
             <polygon points="24,6.5 36.2,11.8 41.5,24 36.2,36.2 24,41.5 11.8,36.2 6.5,24 11.8,11.8" fill="none" stroke="#d4a84b" stroke-opacity="0.42" stroke-width="1" stroke-dasharray="2.5 2"/>
@@ -105,6 +105,26 @@
 
         <div id="fields" class="fields"></div>
 
+        <div class="hmac-secret-box" id="hmac-secret-box">
+          <div class="field-head">
+            <label class="field-label" for="hmac-secret">Local HMAC-SHA256 Verification Secret</label>
+            <span class="hmac-privacy-badge">100% local WebCrypto — never leaves browser</span>
+          </div>
+          <div class="hmac-input-row">
+            <input
+              type="password"
+              id="hmac-secret"
+              class="hmac-input"
+              autocomplete="off"
+              spellcheck="false"
+              placeholder="Optional signing secret for live Stripe / GitHub HMAC verify"
+            >
+            <button class="btn btn-quiet hmac-btn" id="toggle-hmac-secret" type="button" aria-pressed="false">Show</button>
+            <button class="btn btn-quiet hmac-btn" id="use-demo-secret" type="button" title="Fill Stripe .har preset demo signing key">Demo key</button>
+          </div>
+          <p class="hmac-hint" id="hmac-status-hint">Optional: enter a signing secret to run real WebCrypto HMAC-SHA256 checks on .har or raw HTTP webhook captures.</p>
+        </div>
+
         <div class="run-bar">
           <button class="btn btn-brass" id="run" type="button">
             <span>Verify Settlement Ledger</span>
@@ -117,7 +137,7 @@
 
         <div class="cleanroom-footnote">
           <span class="cleanroom-dot" aria-hidden="true"></span>
-          <p><strong>100% Offline Cleanroom.</strong> Traces stay in memory; zero outbound traffic, strict CSP, deterministic receipt export.</p>
+          <p><strong>100% Offline Cleanroom.</strong> Accepts JSON registers, Chrome/Playwright <code>.har</code> captures &amp; raw HTTP dumps; WebCrypto HMAC, replay specs &amp; SARIF 2.1.0 run strictly in memory.</p>
         </div>
       </section>
 
@@ -134,9 +154,9 @@
   </main>
 
   <footer class="ledger-footer">
-    <span>T146 · Webhook &amp; Idempotency Harness · Clearinghouse Console v3.0</span>
-    <span>Local Cleanroom Verified · No Network · Zero Dependencies</span>
-    <a href="https://navigatorslab.com/Webhook-Idempotency">NavigatorsLab Catalog →</a>
+    <span>T146 · Webhook &amp; Idempotency Harness · Clearinghouse Console v3.5</span>
+    <span>Local Cleanroom Verified · WebCrypto HMAC · SARIF 2.1.0 · Zero Dependencies</span>
+    <a href="https://navigatorslab.com/Webhook-Idempotency">500 Catalog →</a>
   </footer>
 
   <script src="./logic.js"></script>

@@ -11,12 +11,22 @@
   const sampleBtn = document.getElementById('load-sample');
   const clearBtn = document.getElementById('clear');
   const mastheadSkewText = document.getElementById('masthead-skew-text');
+  const registerConsole = document.querySelector('.register-console');
+  const hmacSecretInput = document.getElementById('hmac-secret');
+  const toggleHmacBtn = document.getElementById('toggle-hmac-secret');
+  const demoSecretBtn = document.getElementById('use-demo-secret');
+  const hmacStatusHint = document.getElementById('hmac-status-hint');
 
   let lastResult = null;
+  let lastAnalysis = null;
   let lastInput = null;
   let activeSeverity = 'all';
   let activePresetId = (spec.presets && spec.presets[0] && spec.presets[0].id) || null;
+  let activeSourceUri = 'sample.json';
+  let activeReplayTab = 'curl';
   let selectedEventId = null;
+  let runSeq = 0;
+  let hmacDebounceTimer = null;
 
   function el(tag, cls, txt) {
     const node = document.createElement(tag);
@@ -46,39 +56,95 @@
     status.dataset.tone = tone || 'neutral';
   }
 
+  function setHmacHint(msg, tone) {
+    if (!hmacStatusHint) return;
+    hmacStatusHint.textContent = msg;
+    hmacStatusHint.dataset.tone = tone || 'neutral';
+  }
+
   function updateMastheadSkew(maxSkewSec) {
     if (!mastheadSkewText) return;
     const valid = Number.isFinite(maxSkewSec) && maxSkewSec >= 1 ? Math.round(maxSkewSec) : 300;
     mastheadSkewText.textContent = valid + 's TOLERANCE GATE';
   }
 
-  function parseTraceContext(input) {
+  function parseTraceContext(input, result) {
+    if (result && Array.isArray(result.records) && result.records.length) {
+      const maxSkew = Number(result.maxSkewSec != null ? result.maxSkewSec : 300);
+      return {
+        records: result.records,
+        maxSkewSec: Number.isFinite(maxSkew) && maxSkew >= 1 ? maxSkew : 300,
+        format: result.sourceFormat || 'json'
+      };
+    }
     try {
-      const payload = typeof input === 'string' ? JSON.parse(input) : input;
-      const records = Array.isArray(payload)
-        ? payload
-        : (payload && Array.isArray(payload.records) ? payload.records : []);
-      const maxSkew = Number(payload && payload.maxSkewSec != null ? payload.maxSkewSec : 300);
+      const normalized = Tool.parseExternalFormat
+        ? Tool.parseExternalFormat(input, activeSourceUri)
+        : (typeof input === 'string' ? JSON.parse(input) : input);
+      const records = Array.isArray(normalized)
+        ? normalized
+        : (normalized && Array.isArray(normalized.records) ? normalized.records : []);
+      const maxSkew = Number(normalized && normalized.maxSkewSec != null ? normalized.maxSkewSec : 300);
       return {
         records,
-        maxSkewSec: Number.isFinite(maxSkew) && maxSkew >= 1 ? maxSkew : 300
+        maxSkewSec: Number.isFinite(maxSkew) && maxSkew >= 1 ? maxSkew : 300,
+        format: (normalized && normalized.format) || 'json'
       };
     } catch (_err) {
-      return { records: [], maxSkewSec: 300 };
+      return { records: [], maxSkewSec: 300, format: 'json' };
     }
   }
 
   function updateFieldCounter(rawValue) {
     const meta = fields.querySelector('[data-role="trace-meta"]');
     if (!meta) return;
-    const ctx = parseTraceContext(rawValue);
+    const ctx = parseTraceContext(rawValue, null);
     if (ctx.records.length) {
-      meta.textContent = ctx.records.length + ' trace(s) · ' + ctx.maxSkewSec + 's gate';
+      const kind = ctx.format === 'har' ? 'HAR webhook(s)' : ctx.format === 'http' ? 'HTTP dump(s)' : 'trace(s)';
+      meta.textContent = ctx.records.length + ' ' + kind + ' · ' + ctx.maxSkewSec + 's gate';
       updateMastheadSkew(ctx.maxSkewSec);
     } else if (String(rawValue || '').trim()) {
-      meta.textContent = 'Custom JSON draft';
+      meta.textContent = 'Custom draft';
     } else {
       meta.textContent = 'Empty register';
+    }
+  }
+
+  function copyToClipboard(text, btn, statusMsg) {
+    const str = String(text == null ? '' : text);
+    const markCopied = () => {
+      if (btn) {
+        const orig = btn.dataset.origLabel || btn.textContent;
+        btn.dataset.origLabel = orig;
+        btn.textContent = 'Copied ✓';
+        btn.classList.add('btn-copied');
+        setTimeout(() => {
+          btn.textContent = orig;
+          btn.classList.remove('btn-copied');
+        }, 1500);
+      }
+      if (statusMsg) setStatus(statusMsg, 'good');
+    };
+    const fallbackCopy = () => {
+      const ta = document.createElement('textarea');
+      ta.value = str;
+      ta.setAttribute('readonly', '');
+      ta.className = 'sr-copy-buffer';
+      document.body.appendChild(ta);
+      ta.select();
+      try {
+        document.execCommand('copy');
+        markCopied();
+      } catch (_e) {
+        setStatus('Clipboard unavailable; download or copy directly from Replay Harness below.', 'neutral');
+      } finally {
+        ta.remove();
+      }
+    };
+    if (navigator.clipboard && typeof navigator.clipboard.writeText === 'function') {
+      navigator.clipboard.writeText(str).then(markCopied, fallbackCopy);
+    } else {
+      fallbackCopy();
     }
   }
 
@@ -95,11 +161,14 @@
     reader.onload = () => {
       const raw = String(reader.result || '');
       try {
-        const parsed = Tool.parseExternalFormat ? Tool.parseExternalFormat(raw, file.name) : raw;
+        if (Tool.parseExternalFormat) {
+          Tool.parseExternalFormat(raw, file.name);
+        }
         activePresetId = null;
+        activeSourceUri = file.name || 'imported-capture';
         syncPresetButtons();
-        applyInputData(parsed);
-        setStatus('Imported local trace file: ' + file.name, 'good');
+        applyInputData(raw);
+        setStatus('Imported local capture: ' + file.name, 'good');
         execute();
       } catch (err) {
         setStatus('Import error: ' + err.message, 'bad');
@@ -119,6 +188,7 @@
       btn.setAttribute('data-preset', presetId);
       btn.addEventListener('click', () => {
         activePresetId = presetId;
+        activeSourceUri = presetId + (presetId.includes('har') ? '.har' : '.json');
         selectedEventId = null;
         syncPresetButtons();
         applyInputData(preset.input);
@@ -129,10 +199,10 @@
     });
 
     const dropLabel = el('label', 'file-drop');
-    dropLabel.appendChild(el('span', '', 'Import local JSON'));
+    dropLabel.appendChild(el('span', '', 'Import .har / .http / .json'));
     const fileIn = document.createElement('input');
     fileIn.type = 'file';
-    fileIn.accept = '.json,.txt,application/json';
+    fileIn.accept = '.har,.http,.txt,.json,application/json,text/plain';
     fileIn.addEventListener('change', (ev) => {
       const f = ev.target.files && ev.target.files[0];
       handleImportedFile(f);
@@ -147,7 +217,9 @@
     });
     dropLabel.addEventListener('drop', (ev) => {
       ev.preventDefault();
+      ev.stopPropagation();
       dropLabel.classList.remove('drag-over');
+      if (registerConsole) registerConsole.classList.remove('drag-over');
       const f = ev.dataTransfer && ev.dataTransfer.files && ev.dataTransfer.files[0];
       handleImportedFile(f);
     });
@@ -216,16 +288,22 @@
     const unsignedAccepted = !sigValid && (accepted || sideFx > 0);
     const skewBreach = skewSec > maxSkewSec && accepted;
     const skewOverRejected = skewSec > maxSkewSec && !accepted;
+    const missingIdem = Boolean(rec.missingIdempotencyHeader);
+    const retryBurst = Boolean(rec.retryBurst);
+    const hmacStatus = rec.hmacStatus || '';
+    const provider = rec.provider || '';
 
     let tone = 'clean';
     if (doubleFx || unsignedAccepted || staleOverwrite) tone = 'critical';
-    else if (skewBreach) tone = 'high';
+    else if (skewBreach || missingIdem || retryBurst) tone = 'high';
 
     const faultTags = [];
     if (doubleFx) faultTags.push('DOUBLE FX (' + sideFx + 'x)');
-    if (unsignedAccepted) faultTags.push('UNSIGNED 2XX');
+    if (unsignedAccepted) faultTags.push(hmacStatus === 'failed' ? 'HMAC FAILED' : 'UNSIGNED 2XX');
     if (skewBreach) faultTags.push('STALE SKEW (' + skewSec + 's)');
     if (staleOverwrite) faultTags.push('STALE OVERWRITE');
+    if (missingIdem) faultTags.push('NO IDEM HEADER');
+    if (retryBurst) faultTags.push('RETRY BURST');
 
     let verdictLabel = 'CLEARED · IDEMPOTENT';
     if (faultTags.length) {
@@ -248,6 +326,10 @@
       unsignedAccepted,
       skewBreach,
       skewOverRejected,
+      missingIdem,
+      retryBurst,
+      hmacStatus,
+      provider,
       tone,
       verdictLabel
     };
@@ -337,6 +419,9 @@
     ident.appendChild(el('span', 'lane-seq', String(index + 1).padStart(2, '0')));
     ident.appendChild(el('span', 'lane-event-id', info.eventId));
     ident.appendChild(el('span', 'lane-topic', info.topic));
+    if (info.provider && info.provider !== 'generic') {
+      ident.appendChild(el('span', 'provider-pill', info.provider));
+    }
 
     let httpClass = 'http-pill';
     if (info.unsignedAccepted || info.doubleFx || info.staleOverwrite) httpClass += ' http-danger';
@@ -442,7 +527,17 @@
     const guardsRow = el('div', 'lane-guards-row');
     const pills = el('div', 'guard-pills');
 
-    if (info.sigValid) {
+    if (info.hmacStatus === 'verified') {
+      pills.appendChild(el('span', 'guard-pill pill-pass', '✓ WEBCRYPTO HMAC VERIFIED'));
+    } else if (info.hmacStatus === 'valid-stale') {
+      pills.appendChild(el('span', 'guard-pill pill-warn', '✓ WEBCRYPTO HMAC · STALE TS'));
+    } else if (info.hmacStatus === 'failed') {
+      pills.appendChild(el('span', 'guard-pill pill-fail', '✕ WEBCRYPTO HMAC FAILED'));
+    } else if (info.hmacStatus === 'unverified-header') {
+      pills.appendChild(el('span', 'guard-pill pill-guard-block', '◐ HMAC HEADER PRESENT'));
+    } else if (info.hmacStatus === 'missing') {
+      pills.appendChild(el('span', 'guard-pill pill-fail', '✕ NO SIGNATURE HEADER'));
+    } else if (info.sigValid) {
       pills.appendChild(el('span', 'guard-pill pill-pass', '✓ HMAC VALID'));
     } else if (info.unsignedAccepted) {
       pills.appendChild(el('span', 'guard-pill pill-fail', '✕ SIG INVALID'));
@@ -454,6 +549,13 @@
       pills.appendChild(el('span', 'guard-pill pill-fail', '✕ STALE OVERWRITE'));
     } else {
       pills.appendChild(el('span', 'guard-pill pill-pass', '✓ VERSION GUARD OK'));
+    }
+
+    if (info.missingIdem) {
+      pills.appendChild(el('span', 'guard-pill pill-warn', '⚠ NO IDEM HEADER'));
+    }
+    if (info.retryBurst) {
+      pills.appendChild(el('span', 'guard-pill pill-warn', '⚡ RETRY BURST'));
     }
 
     const hintText = isSelected
@@ -474,7 +576,7 @@
     tokens.forEach((tok) => {
       let cls = 'table-verdict-chip ';
       if (tok === 'Idempotent OK') cls += 'chip-good';
-      else if (tok.startsWith('STALE SKEW')) cls += 'chip-warn';
+      else if (tok.startsWith('STALE SKEW') || tok.startsWith('NO IDEM') || tok.startsWith('RETRY BURST')) cls += 'chip-warn';
       else cls += 'chip-bad';
       group.appendChild(el('span', cls, tok));
     });
@@ -485,7 +587,7 @@
     const panel = el('section', 'domain-panel');
     panel.setAttribute('data-domain-panel', spec.id);
 
-    const ctx = parseTraceContext(input);
+    const ctx = parseTraceContext(input, result);
     const records = ctx.records;
     const maxSkewSec = ctx.maxSkewSec;
     updateMastheadSkew(maxSkewSec);
@@ -600,6 +702,10 @@
     head.appendChild(left);
 
     const btnWrap = el('div', 'result-actions');
+    const replaySpec = (lastAnalysis && lastAnalysis.replaySpec)
+      || result.replaySpec
+      || (Tool.generateReplaySpecs ? Tool.generateReplaySpecs(result.deliveries && result.deliveries.length ? result.deliveries : (result.records || [])) : null);
+
     const jsonBtn = el('button', 'btn', 'Export JSON ↓');
     jsonBtn.type = 'button';
     jsonBtn.setAttribute('data-export-json', '1');
@@ -610,7 +716,7 @@
           {
             format: '500-standalone-v3-receipt',
             generatedAt: new Date().toISOString(),
-            app: { id: spec.id, name: spec.name, mode: spec.mode, auditedScore: spec.score },
+            app: { id: spec.id, name: spec.name, mode: spec.mode, auditedScore: spec.score, version: Tool.version || '3.5.0' },
             input: lastInput,
             result: lastResult
           },
@@ -622,6 +728,47 @@
       setStatus('Exported signed local JSON settlement receipt.', 'good');
     });
     btnWrap.appendChild(jsonBtn);
+
+    if (replaySpec) {
+      const curlBtn = el('button', 'btn', 'Copy cURL Replay');
+      curlBtn.type = 'button';
+      curlBtn.setAttribute('data-copy-curl', '1');
+      curlBtn.addEventListener('click', () => {
+        copyToClipboard(replaySpec.curlScript, curlBtn, 'Copied deterministic cURL double-delivery replay script.');
+      });
+      btnWrap.appendChild(curlBtn);
+
+      const pwBtn = el('button', 'btn', 'Copy Playwright Spec');
+      pwBtn.type = 'button';
+      pwBtn.setAttribute('data-copy-playwright', '1');
+      pwBtn.addEventListener('click', () => {
+        copyToClipboard(replaySpec.playwrightSpec, pwBtn, 'Copied deterministic Playwright request.post() idempotency spec.');
+      });
+      btnWrap.appendChild(pwBtn);
+    }
+
+    if (Tool.toSarif) {
+      const sarifBtn = el('button', 'btn', 'Export SARIF 2.1.0 ↓');
+      sarifBtn.type = 'button';
+      sarifBtn.setAttribute('data-export-sarif', '1');
+      sarifBtn.addEventListener('click', () => {
+        const sarif = Tool.toSarif(lastAnalysis || lastResult, activeSourceUri);
+        downloadBlob('t146-report.sarif.json', JSON.stringify(sarif, null, 2), 'application/sarif+json');
+        setStatus('Exported OASIS SARIF 2.1.0 report (t146-report.sarif.json).', 'good');
+      });
+      btnWrap.appendChild(sarifBtn);
+    }
+
+    if (Tool.toMarkdown) {
+      const mdBtn = el('button', 'btn', 'Copy PR Markdown');
+      mdBtn.type = 'button';
+      mdBtn.setAttribute('data-copy-md', '1');
+      mdBtn.addEventListener('click', () => {
+        const md = Tool.toMarkdown(lastAnalysis || lastResult, activeSourceUri);
+        copyToClipboard(md, mdBtn, 'Copied PR Markdown audit report to clipboard.');
+      });
+      btnWrap.appendChild(mdBtn);
+    }
 
     if (result.artifact) {
       const artBtn = el('button', 'btn', 'Download Artifact ↓');
@@ -731,6 +878,46 @@
     }
     output.appendChild(wrap);
 
+    if (replaySpec && replaySpec.deliveryCount > 0) {
+      const replaySec = el('section', 'replay-panel');
+      replaySec.setAttribute('data-replay-panel', '1');
+      const rHead = el('div', 'replay-head');
+      const rTitle = el('div', 'replay-title-wrap');
+      rTitle.append(
+        el('p', 'eyebrow', 'Deterministic Double-Delivery Harness · ' + replaySpec.deliveryCount + ' Event(s)'),
+        el('h3', '', 'Replay Spec (cURL & Playwright)')
+      );
+
+      const rControls = el('div', 'replay-controls');
+      const tabCurl = el('button', 'chip-btn' + (activeReplayTab === 'curl' ? ' active' : ''), 'cURL Replay (.sh)');
+      tabCurl.type = 'button';
+      tabCurl.addEventListener('click', () => {
+        activeReplayTab = 'curl';
+        renderResult(lastResult, lastInput);
+      });
+
+      const tabPw = el('button', 'chip-btn' + (activeReplayTab === 'playwright' ? ' active' : ''), 'Playwright Spec (.spec.ts)');
+      tabPw.type = 'button';
+      tabPw.addEventListener('click', () => {
+        activeReplayTab = 'playwright';
+        renderResult(lastResult, lastInput);
+      });
+
+      const activeCode = activeReplayTab === 'playwright' ? replaySpec.playwrightSpec : replaySpec.curlScript;
+      const dlReplayBtn = el('button', 'btn', activeReplayTab === 'playwright' ? 'Download .spec.ts ↓' : 'Download .sh ↓');
+      dlReplayBtn.type = 'button';
+      dlReplayBtn.addEventListener('click', () => {
+        const fn = activeReplayTab === 'playwright' ? 't146-idempotency.spec.ts' : 't146-replay.sh';
+        downloadBlob(fn, activeCode, 'text/plain;charset=utf-8');
+        setStatus('Downloaded deterministic replay harness (' + fn + ').', 'good');
+      });
+
+      rControls.append(tabCurl, tabPw, dlReplayBtn);
+      rHead.append(rTitle, rControls);
+      replaySec.append(rHead, el('pre', 'replay-code', activeCode));
+      output.appendChild(replaySec);
+    }
+
     if (result.artifact) {
       const artSec = el('section', 'artifact');
       artSec.append(el('p', 'eyebrow', 'Generated Artifact'), el('pre', '', result.artifact));
@@ -755,18 +942,60 @@
   }
 
   function execute() {
+    const seq = ++runSeq;
+    const input = collectInput();
+    const secret = hmacSecretInput ? hmacSecretInput.value.trim() : '';
+
     try {
-      const input = collectInput();
-      const result = Tool.run(input);
+      const syncResult = Tool.run(input);
+      lastAnalysis = null;
       activeSeverity = 'all';
       selectedEventId = null;
-      renderResult(result, input);
+      renderResult(syncResult, input);
+
+      if (!secret) {
+        if (syncResult.sourceFormat === 'har' || syncResult.sourceFormat === 'http') {
+          setHmacHint('Capture parsed (' + syncResult.sourceFormat.toUpperCase() + '). Enter a local signing secret (or click "Demo key") to cryptographically verify HMAC-SHA256 via WebCrypto.', 'neutral');
+        } else {
+          setHmacHint('Optional: enter a signing secret to run real WebCrypto HMAC-SHA256 checks on .har or raw HTTP webhook captures.', 'neutral');
+        }
+        return;
+      }
+
+      if (Tool.analyzeArtifact) {
+        setHmacHint('Running local WebCrypto HMAC-SHA256 verification…', 'neutral');
+        Tool.analyzeArtifact([{ name: activeSourceUri, text: input }], { secret })
+          .then((analysis) => {
+            if (seq !== runSeq) return;
+            lastAnalysis = analysis;
+            renderResult(analysis.legacyResult, input);
+            const verifs = (analysis.visualModel && analysis.visualModel.hmacVerifications) || [];
+            if (!verifs.length) {
+              setHmacHint('No raw .har / HTTP signed deliveries in this JSON trace. Load the Stripe .har preset or import a .har/.http capture to verify HMAC-SHA256.', 'warn');
+            } else {
+              const passCnt = verifs.filter((v) => v.signatureValid).length;
+              const failCnt = verifs.length - passCnt;
+              const staleCnt = verifs.filter((v) => v.signatureValid && v.staleTimestamp).length;
+              setHmacHint(
+                'WebCrypto HMAC-SHA256 complete: ' + passCnt + ' digest(s) verified'
+                + (staleCnt ? ' (' + staleCnt + ' stale >300s)' : '')
+                + ', ' + failCnt + ' failed (100% local crypto.subtle).',
+                failCnt ? 'bad' : (staleCnt ? 'warn' : 'good')
+              );
+            }
+          })
+          .catch((err) => {
+            if (seq !== runSeq) return;
+            setHmacHint('WebCrypto HMAC check error: ' + ((err && err.message) || 'failed'), 'bad');
+          });
+      }
     } catch (err) {
+      lastAnalysis = null;
       clearNode(output);
       const box = el('div', 'error-box');
       box.append(
         el('strong', '', 'Clearinghouse Input Validation Blocked'),
-        el('p', '', (err && err.message) || 'Invalid webhook trace register JSON.')
+        el('p', '', (err && err.message) || 'Invalid webhook trace register, .har capture, or raw HTTP dump.')
       );
       output.appendChild(box);
       setStatus('Validation error: ' + ((err && err.message) || 'check input'), 'bad');
@@ -775,6 +1004,7 @@
 
   sampleBtn.addEventListener('click', () => {
     activePresetId = (spec.presets && spec.presets[0] && spec.presets[0].id) || null;
+    activeSourceUri = 'sample.json';
     selectedEventId = null;
     syncPresetButtons();
     applyInputData(spec.sample);
@@ -784,18 +1014,78 @@
 
   clearBtn.addEventListener('click', () => {
     activePresetId = null;
+    activeSourceUri = 'webhook-trace.json';
     selectedEventId = null;
+    lastAnalysis = null;
     syncPresetButtons();
     fields.querySelectorAll('[data-key]').forEach((ctrl) => {
       if (ctrl.type === 'checkbox') ctrl.checked = false;
       else ctrl.value = '';
     });
+    if (hmacSecretInput) hmacSecretInput.value = '';
+    setHmacHint('Optional: enter a signing secret to run real WebCrypto HMAC-SHA256 checks on .har or raw HTTP webhook captures.', 'neutral');
     updateFieldCounter('');
-    renderEmptyStage('Register Cleared', 'Paste a webhook delivery trace JSON payload or choose a clearinghouse scenario.');
+    renderEmptyStage('Register Cleared', 'Paste a webhook trace JSON, drop a .har capture or raw HTTP dump, or choose a clearinghouse scenario.');
     setStatus('Cleared trace register input.', 'neutral');
   });
 
   runBtn.addEventListener('click', execute);
+
+  if (toggleHmacBtn && hmacSecretInput) {
+    toggleHmacBtn.addEventListener('click', () => {
+      const showing = hmacSecretInput.type === 'text';
+      hmacSecretInput.type = showing ? 'password' : 'text';
+      toggleHmacBtn.textContent = showing ? 'Show' : 'Hide';
+      toggleHmacBtn.setAttribute('aria-pressed', showing ? 'false' : 'true');
+    });
+  }
+
+  if (demoSecretBtn && hmacSecretInput) {
+    demoSecretBtn.addEventListener('click', () => {
+      const harPreset = (spec.presets || []).find((p) => p.id === 'stripe-har-replay');
+      const demoKey = (harPreset && harPreset.demoSecret) || 't146_local_demo_key';
+      hmacSecretInput.value = demoKey;
+      const curCtx = parseTraceContext(collectInput(), lastResult);
+      if (harPreset && curCtx.format !== 'har' && curCtx.format !== 'http') {
+        activePresetId = harPreset.id;
+        activeSourceUri = harPreset.id + '.har';
+        syncPresetButtons();
+        applyInputData(harPreset.input);
+      }
+      execute();
+    });
+  }
+
+  if (hmacSecretInput) {
+    hmacSecretInput.addEventListener('input', () => {
+      if (hmacDebounceTimer) clearTimeout(hmacDebounceTimer);
+      hmacDebounceTimer = setTimeout(() => {
+        if (collectInput().trim()) execute();
+      }, 180);
+    });
+    hmacSecretInput.addEventListener('keydown', (e) => {
+      if (e.key === 'Enter') {
+        e.preventDefault();
+        execute();
+      }
+    });
+  }
+
+  if (registerConsole) {
+    registerConsole.addEventListener('dragover', (ev) => {
+      ev.preventDefault();
+      registerConsole.classList.add('drag-over');
+    });
+    registerConsole.addEventListener('dragleave', (ev) => {
+      if (ev.target === registerConsole) registerConsole.classList.remove('drag-over');
+    });
+    registerConsole.addEventListener('drop', (ev) => {
+      ev.preventDefault();
+      registerConsole.classList.remove('drag-over');
+      const f = ev.dataTransfer && ev.dataTransfer.files && ev.dataTransfer.files[0];
+      if (f) handleImportedFile(f);
+    });
+  }
 
   fields.addEventListener('keydown', (e) => {
     if ((e.ctrlKey || e.metaKey) && e.key === 'Enter') {

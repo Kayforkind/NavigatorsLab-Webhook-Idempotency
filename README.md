@@ -182,3 +182,8 @@ if (report.case.gate === 'Blocked') process.exit(1);
 | 📡 **Flake Radar** | Expose retry-masked CI flakes, compute transition entropy & enforce quarantine SLAs | [Open](https://navigatorslab.com/Flake-Radar) | [Repo](https://github.com/Kayforkind/NavigatorsLab-Flake-Radar) |
 | 📖 **Webhook Idempotency Guide** | Full 4-step workflow guide, specs & conceptual architecture | [Guide](https://navigatorslab.com/apps/webhook-idempotency/) | [Repo](https://github.com/Kayforkind/NavigatorsLab-Webhook-Idempotency) |
 | 🧭 **All 29 NavigatorsLab Tools** | Explore all Dev & QA sandboxes, privacy utilities & studios | [Catalog](https://navigatorslab.com/#catalog) | [Repo](https://github.com/Kayforkind/NavigatorsLab-Tools) |
+
+## What's New in v3.5.0
+
+- Native `.har` capture & raw HTTP/1.1 webhook dump parser, local WebCrypto HMAC-SHA256 verification (Stripe/GitHub/generic), deterministic double-delivery cURL & Playwright replay specs, and OASIS SARIF `2.1.0`.
+- Compatible with local zero-dependency CLI (`--sarif`, `--md`) and MCP stdio server.
