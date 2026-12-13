@@ -1,0 +1,38 @@
+{
+  "name": "navigatorslab-webhook-idempotency",
+  "version": "1.0.0",
+  "description": "Webhook & Idempotency Harness — Block double-billing retries, 300s timestamp skew breaches & stale event overwrites. Free, MIT open-source, 100% in-browser.",
+  "homepage": "https://navigatorslab.com/Webhook-Idempotency",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/Kayforkind/NavigatorsLab-Webhook-Idempotency.git"
+  },
+  "bugs": {
+    "url": "https://github.com/Kayforkind/NavigatorsLab-Webhook-Idempotency/issues"
+  },
+  "license": "MIT",
+  "author": "NavigatorsLab <https://navigatorslab.com>",
+  "keywords": [
+    "webhooks",
+    "idempotency",
+    "stripe",
+    "fintech",
+    "hmac",
+    "replay-protection",
+    "security",
+    "navigatorslab-tools",
+    "client-side",
+    "offline-first",
+    "zero-dependencies",
+    "mit-license"
+  ],
+  "main": "logic.js",
+  "scripts": {
+    "start": "node server.cjs",
+    "test": "node --test test.cjs",
+    "check": "node --check logic.js && node --check assets/app.js && node --check server.cjs"
+  },
+  "engines": {
+    "node": ">=20"
+  }
+}

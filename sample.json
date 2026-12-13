@@ -1,0 +1,41 @@
+{
+  "appId": "T146",
+  "name": "Webhook & Idempotency Harness",
+  "mode": "audit",
+  "expectedMinFindings": 1,
+  "input": {
+    "maxSkewSec": 300,
+    "records": [
+      {
+        "eventId": "evt_901",
+        "topic": "invoice.paid",
+        "deliveryAttempt": 3,
+        "sideEffectExecutions": 2,
+        "signatureValid": true,
+        "timestampSkewSec": 18,
+        "acceptedHttpStatus": 200,
+        "staleVersionApplied": false
+      },
+      {
+        "eventId": "evt_902",
+        "topic": "subscription.updated",
+        "deliveryAttempt": 1,
+        "sideEffectExecutions": 1,
+        "signatureValid": true,
+        "timestampSkewSec": 940,
+        "acceptedHttpStatus": 200,
+        "staleVersionApplied": true
+      },
+      {
+        "eventId": "evt_903",
+        "topic": "payout.created",
+        "deliveryAttempt": 1,
+        "sideEffectExecutions": 1,
+        "signatureValid": false,
+        "timestampSkewSec": 5,
+        "acceptedHttpStatus": 202,
+        "staleVersionApplied": false
+      }
+    ]
+  }
+}
