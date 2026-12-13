@@ -6,7 +6,7 @@
 
 <h4 align="center">
   &#9654; <a href="https://navigatorslab.com/Webhook-Idempotency"><strong>Open on navigatorslab.com/Webhook-Idempotency</strong></a> &mdash; free, MIT open source, zero sign-up, nothing uploaded<br>
-  <a href="https://navigatorslab.com/tools/webhookharness.html">Direct Tool URL</a> &middot; <a href="https://kayforkind.github.io/NavigatorsLab-Webhook-Idempotency/demo.html">Run on GitHub Pages</a> &middot; <a href="./demo.mp4">🎬 Watch Walkthrough Video (demo.mp4)</a>
+  <a href="https://navigatorslab.com/#catalogwebhookharness.html">Direct Tool URL</a> &middot; <a href="https://kayforkind.github.io/NavigatorsLab-Webhook-Idempotency/demo.html">Run on GitHub Pages</a> &middot; <a href="./demo.mp4">🎬 Watch Walkthrough Video (demo.mp4)</a>
 </h4>
 
 ![Webhook & Idempotency Harness Hero Preview](poster.jpg)
@@ -19,7 +19,7 @@
 
 ## 🎬 Live Walkthrough Video
 
-- **1280×720 Walkthrough Video:** [`demo.mp4`](./demo.mp4) (also hosted at [`https://navigatorslab.com/tools/videos/webhookharness.mp4`](https://navigatorslab.com/tools/videos/webhookharness.mp4))
+- **1280×720 Walkthrough Video:** [`demo.mp4`](./demo.mp4) (also hosted at [`https://navigatorslab.com/#catalogvideos/webhookharness.mp4`](https://navigatorslab.com/#catalogvideos/webhookharness.mp4))
 - **Visual Identity:** Fintech Clearinghouse & Ledger Console (Vault Forest-Charcoal & Burnished Brass)
 
 ![Webhook & Idempotency Harness Live Diagnostic Interface](shot.png)
@@ -180,4 +180,5 @@ if (report.case.gate === 'Blocked') process.exit(1);
 | 🏗️ **Migration Rig** | Catch ACCESS EXCLUSIVE write locks, checksum drift & broken DB rollbacks offline | [Open](https://navigatorslab.com/Migration-Rig) | [Repo](https://github.com/Kayforkind/NavigatorsLab-Migration-Rig) |
 | 📐 **Contract Harness** | Brokerless consumer-vs-provider JSON contract verifier for breaking renames & enums | [Open](https://navigatorslab.com/Contract-Harness) | [Repo](https://github.com/Kayforkind/NavigatorsLab-Contract-Harness) |
 | 📡 **Flake Radar** | Expose retry-masked CI flakes, compute transition entropy & enforce quarantine SLAs | [Open](https://navigatorslab.com/Flake-Radar) | [Repo](https://github.com/Kayforkind/NavigatorsLab-Flake-Radar) |
-| 🧭 **Full NavigatorsLab Tools Hub** | 30+ free local-first browser tools + AI MCP endpoint | [Open](https://navigatorslab.com/tools/) | [Repo](https://github.com/Kayforkind/NavigatorsLab-Tools) |
+| 📖 **Webhook Idempotency Guide** | Full 4-step workflow guide, specs & conceptual architecture | [Guide](https://navigatorslab.com/apps/webhook-idempotency/) | [Repo](https://github.com/Kayforkind/NavigatorsLab-Webhook-Idempotency) |
+| 🧭 **All 29 NavigatorsLab Tools** | Explore all Dev & QA sandboxes, privacy utilities & studios | [Catalog](https://navigatorslab.com/#catalog) | [Repo](https://github.com/Kayforkind/NavigatorsLab-Tools) |
